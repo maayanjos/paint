@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>חוברת צביעה</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:100%; height:100%; overflow:hidden; font-family:Arial,sans-serif; }
+body { background:#1a1a2e; display:flex; flex-direction:column; }
+
+#header { background:#16213e; color:white; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+#header h1 { font-size:1rem; }
+
+#tabs { display:flex; gap:5px; padding:6px 10px; background:#0f3460; overflow-x:auto; flex-shrink:0; }
+#tabs::-webkit-scrollbar{height:3px;}
+.tab { padding:5px 11px; border-radius:12px; border:1.5px solid rgba(255,255,255,0.35); background:transparent; color:white; cursor:pointer; font-size:0.74rem; white-space:nowrap; }
+.tab.on { background:#e94560; border-color:#e94560; font-weight:bold; }
+
+#workspace { display:flex; flex:1; overflow:hidden; min-height:0; }
+
+#sidebar { width:106px; background:#16213e; color:white; display:flex; flex-direction:column; align-items:center; padding:6px 4px; gap:3px; overflow-y:hidden; flex-shrink:0; }
+.stitle { font-size:0.55rem; color:#888; text-align:center; margin-top:1px; }
+.btn { width:52px; height:52px; border-radius:10px; border:2px solid #7744cc; background:#0f3460; color:white; font-size:1.3rem; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; flex-shrink:0; transition:all 0.15s; box-shadow:0 0 6px rgba(119,68,204,0.4); }
+.btn:hover{border-color:#e94560;} .btn.on{border-color:#e94560;background:#c0392b; border-color:#FFDD00; box-shadow:0 0 10px rgba(255,221,0,0.5);}
+#sz{width:78px;}
+#dot{border-radius:50%;background:white;margin:2px auto;transition:all 0.2s;}
+#colors{display:flex;flex-direction:column;gap:3px;}
+.crow{display:flex;gap:3px;}
+.csw{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;flex-shrink:0;transition:transform 0.12s;}
+.csw:hover{transform:scale(1.2);} .csw.on{border-color:white;transform:scale(1.15);}
+#cpick{width:90px;height:22px;border-radius:6px;border:2px solid #333;cursor:pointer;}
+
+#carea { flex:1; display:flex; align-items:center; justify-content:center; padding:10px; position:relative; overflow:hidden; min-width:0; }
+
+/* THE KEY: img on top (pointer-events:none), canvas below */
+#cbox { position:relative; border-radius:8px; overflow:hidden; box-shadow:0 0 30px rgba(0,0,0,0.6); }
+#c-draw {
+  position:absolute; top:0; left:0; z-index:1;
+  touch-action:none; cursor:crosshair; display:block;
+}
+#the-img {
+  position:absolute; top:0; left:0; z-index:2;
+  pointer-events:none;   /* clicks go THROUGH the image to canvas below */
+  display:block;
+  mix-blend-mode:multiply; /* image blends with color underneath */
+}
+
+#loader{position:absolute;color:white;background:rgba(0,0,0,0.55);padding:12px 22px;border-radius:12px;font-size:0.95rem;z-index:10;}
+
+#footer{background:#16213e;padding:7px 12px;display:flex;justify-content:center;gap:10px;flex-shrink:0;}
+.ab{padding:8px 15px;border-radius:14px;border:none;cursor:pointer;font-size:0.83rem;font-weight:bold;color:white;transition:transform 0.12s;}
+.ab:hover{transform:scale(1.05);}
+
+#toast{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.82);color:white;padding:10px 22px;border-radius:14px;font-size:0.9rem;display:none;pointer-events:none;z-index:9999;}
+
+
+
+
+
+.stamp-opt { font-size:1.8rem; background:rgba(255,255,255,0.12); border:2px solid transparent; border-radius:10px; padding:6px 10px; cursor:pointer; transition:all 0.15s; }
+.stamp-opt:hover { background:rgba(255,255,255,0.28); transform:scale(1.15); }
+.stamp-opt.selected { border-color:#FFDD00; background:rgba(255,221,0,0.22); }
+
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>🎨 תוכנת צביעה דיגיטלית | כאן צובעים בכיף – עולם החיות</h1>
+  <span style="font-size:0.74rem;color:#aaa;"></span>
+</div>
+
+<div id="tabs">
+  <button class="tab on" onclick="go(0)">🌿 ג'ונגל</button>
+  <button class="tab"    onclick="go(1)">🦌 יער</button>
+  <button class="tab"    onclick="go(2)">🐄 חווה</button>
+  <button class="tab"    onclick="go(3)">🐠 ים</button>
+  <button class="tab"    onclick="go(4)">🦋 קטנות</button>
+  <button class="tab"    onclick="go(5)">🦚 ציפורים</button>
+  <button class="tab"    onclick="go(6)">🦁 סוואנה</button>
+  <button class="tab"    onclick="go(7)">🐘 גדולות</button>
+</div>
+
+<div id="workspace">
+  <div id="sidebar">
+    <div class="stitle">סוג צבע</div>
+    <button class="btn"    id="t-oil"    onclick="setTool('oil')"    title="צבע שמן">🖌️<span style="font-size:0.62rem;color:rgba(255,255,255,0.85)">צבע שמן</span></button>
+    <button class="btn"    id="t-water"  onclick="setTool('water')"  title="צבע מים">💧<span style="font-size:0.62rem;color:rgba(255,255,255,0.85)">צבע מים</span></button>
+    <button class="btn"    id="t-spray"  onclick="setTool('spray')"  title="ספריי">🫧<span style="font-size:0.62rem;color:rgba(255,255,255,0.85)">ספריי</span></button>
+    <button class="btn"    id="t-eraser" onclick="setTool('eraser')" title="מחק">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 20H7L3 16l10-10 7 7-3.5 3.5"/><path d="M6.5 17.5l4-4"/>
+      </svg>
+      <span style="font-size:0.62rem;color:rgba(255,255,255,0.85)">מחק</span>
+    </button>
+    <button class="btn" id="t-stamp" onclick="setTool('stamp')" title="חותמת">🐾<span style="font-size:0.55rem;color:rgba(255,255,255,0.85);display:block;line-height:1.1">מדבקה</span></button>
+    <div class="stitle">גודל</div>
+    <input type="range" id="sz" min="3" max="50" value="18" oninput="setSz(this.value)">
+    <div id="dot" style="width:18px;height:18px;"></div>
+    <div class="stitle">צבעים</div>
+    <div id="colors"></div>
+    <input type="color" id="cpick" value="#FF0080" oninput="setColor(this.value)">
+    <div class="stitle" style="margin-top:4px;">גרדיאנט</div>
+    <div id="grads" style="display:grid;grid-template-columns:1fr 1fr;gap:3px;width:94px;"></div>
+  </div>
+
+  <div id="carea">
+    <div id="loader">⏳ טוען תמונה...</div>
+    <div id="cbox" style="display:none;">
+      <canvas id="c-draw"></canvas>
+      <img id="the-img" crossorigin="anonymous">
+    </div>
+  </div>
+</div>
+
+<!-- פאנל מדבקות מתחת לתמונה -->
+<div id="stamp-panel" style="display:none; background:#16213e; border:2px solid #7744cc; border-radius:12px; padding:12px 16px; margin:8px; text-align:center; direction:rtl;">
+  <div style="color:#fff;font-size:0.78rem;margin-bottom:8px;font-weight:bold;">🐾 בחר מדבקה ← לחץ על הציור להדבקה</div>
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+    <button class="stamp-opt" onclick="selectStamp(this,'🦁')">🦁</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🐯')">🐯</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🐘')">🐘</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🦒')">🦒</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🐧')">🐧</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🦊')">🦊</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🐸')">🐸</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🦋')">🦋</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🐬')">🐬</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'⭐')">⭐</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'❤️')">❤️</button>
+    <button class="stamp-opt" onclick="selectStamp(this,'🌈')">🌈</button>
+  </div>
+</div>
+
+<div id="footer">
+  <button class="ab" style="background:#e67e22;" onclick="doUndo()">↩️ בטל</button>
+  <button class="ab" style="background:#c0392b;" onclick="doClear()">🗑️ נקה</button>
+  <button class="ab" style="background:#27ae60;" onclick="doSave()">💾 שמור</button>
+</div>
+<div id="toast"></div>
+
+<script>
+const PAGES=[
+  {n:"אריות",    u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/d6034961-6a34-4e18-aed6-93cdc0ffc78c.png"},
+  {n:"חיות יער", u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/82b520f6-c50c-49c6-bc74-1c0d8610f592.png"},
+  {n:"חווה",     u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/1fa23fb1-eae7-4110-8e08-05f8774d4403.png"},
+  {n:"חיות ים",  u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/2f91995d-c5fc-4665-bb94-3853b5f991ac.png"},
+  {n:"קטנות",    u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/3053d72b-0474-4d07-a544-54618242de70.png"},
+  {n:"ציפורים",  u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/1a6d4930-f55a-4ad6-bc7c-2ba3721e0dc4.png"},
+  {n:"סוואנה",   u:"https://user-gen-media-assets.s3.amazonaws.com/seedream_images/bfd6a6bb-5b0c-41d6-a504-c48bc206f7da.png"},
+  {n:"גדולות",   u:"https://user-gen-media-assets.s3.amazonaws.com/gemini_images/10a2c9b0-e228-4ed1-b339-afd69194aa55.png"},
+];
+const PAL=[
+  // 🌈 קשת
+  ["#FF0000","#FF8800","#FFCC00","#00CC44"],
+  // 🌊 קריר
+  ["#00CFFF","#0066FF","#CC00FF","#FF0080"],
+  // 🖤 קלאסי
+  ["#FFFFFF","#AAAAAA","#555555","#000000"],
+];
+
+// Gradient presets [start, end]
+const GRADS=[
+  ["#FF0080","#FFDD00"],   // 🌅 שקיעה
+  ["#00CFFF","#9900CC"],   // 🌌 גלקסיה
+  ["#00FF88","#00CFFF"],   // 🌊 ים
+  ["#FF3300","#FF9900"],   // 🔥 אש
+  ["#FF00AA","#AA00FF"],   // 💜 סגול
+  ["#FFDD00","#00CC44"],   // 🌿 אביב
+  ["#00CFFF","#FFFFFF"],   // ❄️ קרח
+  ["#4B0082","#00BFFF"],   // 🌃 לילה
+];
+let activeGrad=null; // null = solid color
+
+let color="#FF0080", tool="water", sz=18;
+let painting=false, ox=0, oy=0, pg=0, hist=[];
+let W=0, H=0;
+
+const cdraw = document.getElementById("c-draw");
+const dctx  = cdraw.getContext("2d",{willReadFrequently:true});
+
+// palette
+const cdiv=document.getElementById("colors");
+PAL.forEach(row=>{
+  const r=document.createElement("div"); r.className="crow";
+  row.forEach(c=>{
+    const s=document.createElement("div");
+    s.className="csw"+(c==="#FF0000"?" on":"");
+    s.style.background=c; s.dataset.col=c;
+    s.onclick=()=>setColor(c); r.appendChild(s);
+  }); cdiv.appendChild(r);
+});
+document.getElementById("cpick").oninput=e=>{ activeGrad=null; setColor(e.target.value); };
+
+// Build gradient swatches
+const gdiv=document.getElementById("grads");
+const gradNames=["🌅שקיעה","🌌גלקסיה","🌊ים","🔥אש","💜סגול","🌿אביב","❄️קרח","🌃לילה"];
+GRADS.forEach((g,i)=>{
+  const s=document.createElement("div");
+  s.style.cssText="width:44px;height:28px;border-radius:7px;cursor:pointer;border:2px solid transparent;"+
+    "background:linear-gradient(to right,"+g[0]+","+g[1]+");box-shadow:0 1px 4px rgba(0,0,0,0.3);"+
+    "display:flex;align-items:flex-end;justify-content:center;padding-bottom:1px;";
+  const lbl=document.createElement("span");
+  lbl.textContent=gradNames[i];
+  lbl.style.cssText="font-size:0.38rem;color:white;text-shadow:0 0 3px rgba(0,0,0,0.9);white-space:nowrap;";
+  s.appendChild(lbl);
+  s.title=gradNames[i];
+  s.onclick=()=>{
+    activeGrad=g;
+    document.querySelectorAll(".csw").forEach(s=>s.classList.remove("on"));
+    document.querySelectorAll("#grads div").forEach(s=>s.style.borderColor="transparent");
+    s.style.borderColor="white";
+  };
+  gdiv.appendChild(s);
+});
+
+function setColor(c){
+  color=c; activeGrad=null;
+  document.querySelectorAll(".csw").forEach(s=>s.classList.toggle("on",s.dataset.col===c));
+  document.querySelectorAll("#grads div").forEach(s=>s.style.borderColor="transparent");
+  if(tool==="eraser") setTool("water");
+}
+function setSz(v){ sz=+v; const d=document.getElementById("dot"); d.style.width=v+"px"; d.style.height=v+"px"; }
+function setTool(t){
+  tool=t;
+  ["water","oil","spray","eraser","stamp"].forEach(x=>{
+    const el=document.getElementById("t-"+x);
+    if(el) el.classList.toggle("on",x===t);
+  });
+  cdraw.style.cursor=(t==="fill"||t==="eraser")?"cell":"crosshair";
+  const panel=document.getElementById("stamp-panel");
+  if(panel) panel.style.display=(t==="stamp")?"block":"none";
+}
+
+function go(idx){
+  pg=idx;
+  document.querySelectorAll(".tab").forEach((b,i)=>b.classList.toggle("on",i===idx));
+  document.getElementById("loader").style.display="block";
+  document.getElementById("cbox").style.display="none";
+  hist=[];
+
+  const img=new Image(); img.crossOrigin="anonymous";
+  img.onload=()=>{
+    const area=document.getElementById("carea");
+    const mw=area.clientWidth-20, mh=area.clientHeight-20;
+    const sc=Math.min(mw/img.naturalWidth, mh/img.naturalHeight, 1);
+    W=Math.round(img.naturalWidth*sc);
+    H=Math.round(img.naturalHeight*sc);
+
+    // size canvas
+    cdraw.width=W; cdraw.height=H;
+    cdraw.style.width=W+"px"; cdraw.style.height=H+"px";
+
+    // fill canvas white
+    dctx.fillStyle="white";
+    dctx.fillRect(0,0,W,H);
+
+    // put real image on top as <img> tag — full quality, pointer-events:none
+    const theImg=document.getElementById("the-img");
+    theImg.src=img.src;
+    theImg.style.width=W+"px"; theImg.style.height=H+"px";
+
+    const box=document.getElementById("cbox");
+    box.style.width=W+"px"; box.style.height=H+"px";
+
+    document.getElementById("loader").style.display="none";
+    document.getElementById("cbox").style.display="block";
+  };
+  img.onerror=()=>{ document.getElementById("loader").textContent="❌ שגיאה"; };
+  img.src=PAGES[idx].u;
+}
+
+function getXY(e){
+  const r=cdraw.getBoundingClientRect();
+  const sx=W/r.width, sy=H/r.height;
+  const src=e.touches?e.touches[0]:e;
+  return[Math.round((src.clientX-r.left)*sx), Math.round((src.clientY-r.top)*sy)];
+}
+
+cdraw.addEventListener("mousedown", onDown);
+cdraw.addEventListener("mousemove", onMove);
+cdraw.addEventListener("mouseup",   ()=>painting=false);
+cdraw.addEventListener("mouseleave",()=>painting=false);
+cdraw.addEventListener("touchstart",e=>{e.preventDefault();onDown(e);},{passive:false});
+cdraw.addEventListener("touchmove", e=>{e.preventDefault();onMove(e);},{passive:false});
+cdraw.addEventListener("touchend",  e=>{e.preventDefault();painting=false;},{passive:false});
+
+function onDown(e){
+  e.preventDefault();
+  const[x,y]=getXY(e);
+  if(tool==="fill"){flood(x,y);return;}
+  if(tool==="stamp"){placeStamp(x,y);return;}
+  painting=true;[ox,oy]=[x,y];
+  snap();
+  draw(x,y,x,y);
+}
+function onMove(e){
+  if(!painting)return;
+  const[x,y]=getXY(e);
+  draw(ox,oy,x,y);
+  [ox,oy]=[x,y];
+}
+function getStrokeStyle(x1,y1,x2,y2,width){
+  if(!activeGrad) return color;
+  const grd=dctx.createLinearGradient(x1-width,y1-width,x2+width,y2+width);
+  grd.addColorStop(0,activeGrad[0]);
+  grd.addColorStop(1,activeGrad[1]);
+  return grd;
+}
+function getActiveRgb(){
+  // for effects that need rgb — use midpoint of gradient or solid
+  if(!activeGrad) return hexToRgb(color);
+  const r1=hexToRgb(activeGrad[0]), r2=hexToRgb(activeGrad[1]);
+  return{r:Math.round((r1.r+r2.r)/2),g:Math.round((r1.g+r2.g)/2),b:Math.round((r1.b+r2.b)/2)};
+}
+
+function hexToRgb(hex){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return{r,g,b};
+}
+
+function draw(x1,y1,x2,y2){
+  dctx.globalCompositeOperation="source-over";
+  if(tool==="eraser"){
+    dctx.strokeStyle="white"; dctx.fillStyle="white";
+    dctx.lineWidth=sz; dctx.lineCap="round"; dctx.lineJoin="round";
+    dctx.beginPath(); dctx.arc(x1,y1,sz/2,0,Math.PI*2); dctx.fill();
+    dctx.beginPath(); dctx.moveTo(x1,y1); dctx.lineTo(x2,y2); dctx.stroke();
+    return;
+  }
+
+  if(tool==="brush"){
+    // מברשת רגילה — קו חלק ואחיד
+    dctx.globalCompositeOperation="source-over";
+    dctx.strokeStyle=activeGrad?getStrokeStyle(x1,y1,x2,y2,sz):`${color}`;
+    dctx.fillStyle=activeGrad?getStrokeStyle(x1,y1,x2,y2,sz):`${color}`;
+    dctx.lineWidth=sz; dctx.lineCap="round"; dctx.lineJoin="round";
+    dctx.globalAlpha=1;
+    dctx.beginPath(); dctx.arc(x1,y1,sz/2,0,Math.PI*2); dctx.fill();
+    dctx.beginPath(); dctx.moveTo(x1,y1); dctx.lineTo(x2,y2); dctx.stroke();
+    return;
+  }
+
+  if(tool==="spray"){
+    // ספריי — נקודות אקראיות בפיזור עגול
+    const {r,g,b}=getActiveRgb();
+    const density=Math.ceil(sz*1.4);
+    const radius=sz*1.1;
+    for(let i=0;i<density;i++){
+      const angle=Math.random()*Math.PI*2;
+      const dist=Math.random()*radius;
+      const px=x2+Math.cos(angle)*dist;
+      const py=y2+Math.sin(angle)*dist;
+      dctx.globalAlpha=Math.random()*0.5+0.15;
+      dctx.fillStyle=`rgb(${r},${g},${b})`;
+      dctx.beginPath(); dctx.arc(px,py,Math.random()*1.8+0.4,0,Math.PI*2); dctx.fill();
+    }
+    dctx.globalAlpha=1;
+  }
+
+  else if(tool==="water"){
+    // צבע מים — שקוף, רך, שכבתי
+    const {r,g,b}=getActiveRgb();
+    dctx.globalAlpha=0.18;
+    dctx.strokeStyle=activeGrad?getStrokeStyle(x1,y1,x2,y2,sz*1.8):`rgb(${r},${g},${b})`;
+    dctx.lineWidth=sz*1.8; dctx.lineCap="round"; dctx.lineJoin="round";
+    dctx.beginPath(); dctx.moveTo(x1,y1); dctx.lineTo(x2,y2); dctx.stroke();
+    // שכבה פנימית כהה יותר
+    dctx.globalAlpha=0.10;
+    dctx.lineWidth=sz*0.8;
+    dctx.beginPath(); dctx.moveTo(x1,y1); dctx.lineTo(x2,y2); dctx.stroke();
+    dctx.globalAlpha=1;
+  }
+
+  else if(tool==="oil"){
+    // צבע שמן — עבה, אטום, מרקם עשיר
+    const {r,g,b}=getActiveRgb();
+    dctx.lineWidth=sz*1.2; dctx.lineCap="round"; dctx.lineJoin="round";
+    // שכבת בסיס
+    dctx.globalAlpha=1;
+    dctx.strokeStyle=activeGrad?getStrokeStyle(x1,y1,x2,y2,sz*1.2):`rgb(${r},${g},${b})`;
+    dctx.beginPath(); dctx.moveTo(x1,y1); dctx.lineTo(x2,y2); dctx.stroke();
+    // הבלטה בהירה
+    dctx.globalAlpha=0.35;
+    dctx.strokeStyle=`rgb(${Math.min(r+80,255)},${Math.min(g+80,255)},${Math.min(b+80,255)})`;
+    dctx.lineWidth=sz*0.35; dctx.lineCap="round";
+    const mx=(x1+x2)/2, my=(y1+y2)/2;
+    dctx.beginPath(); dctx.moveTo(x1-2,y1-2); dctx.lineTo(mx-2,my-2); dctx.stroke();
+    // צל כהה
+    dctx.globalAlpha=0.2;
+    dctx.strokeStyle=`rgb(${Math.max(r-60,0)},${Math.max(g-60,0)},${Math.max(b-60,0)})`;
+    dctx.lineWidth=sz*0.5;
+    dctx.beginPath(); dctx.moveTo(x1+1,y1+2); dctx.lineTo(x2+1,y2+2); dctx.stroke();
+    dctx.globalAlpha=1;
+  }
+
+  else if(tool==="chalk"){
+    // גיר — גרגרי, לא אחיד, מרקם פסטל
+    const {r,g,b}=getActiveRgb();
+    const num=Math.ceil(sz*0.8);
+    for(let i=0;i<num;i++){
+      const t2=Math.random();
+      const px=x1+(x2-x1)*t2+( Math.random()-0.5)*sz*0.9;
+      const py=y1+(y2-y1)*t2+( Math.random()-0.5)*sz*0.9;
+      dctx.globalAlpha=Math.random()*0.45+0.15;
+      dctx.fillStyle=`rgb(${Math.min(r+Math.random()*40,255)|0},${Math.min(g+Math.random()*40,255)|0},${Math.min(b+Math.random()*40,255)|0})`;
+      const rad=Math.random()*sz*0.22+1;
+      dctx.beginPath(); dctx.arc(px,py,rad,0,Math.PI*2); dctx.fill();
+    }
+    dctx.globalAlpha=1;
+  }
+}
+
+function flood(sx,sy){
+  snap();
+  const id=dctx.getImageData(0,0,W,H), d=id.data;
+  const i=(sy*W+sx)*4;
+  const tr=d[i],tg=d[i+1],tb=d[i+2];
+  const fr=parseInt(color.slice(1,3),16);
+  const fg=parseInt(color.slice(3,5),16);
+  const fb=parseInt(color.slice(5,7),16);
+  if(tr===fr&&tg===fg&&tb===fb) return;
+  const ok=n=>Math.abs(d[n]-tr)<40&&Math.abs(d[n+1]-tg)<40&&Math.abs(d[n+2]-tb)<40;
+  const stack=[[sx,sy]], vis=new Uint8Array(W*H);
+  while(stack.length){
+    const[x,y]=stack.pop();
+    if(x<0||x>=W||y<0||y>=H) continue;
+    const n=y*W+x; if(vis[n]) continue; vis[n]=1;
+    if(!ok(n*4)) continue;
+    d[n*4]=fr;d[n*4+1]=fg;d[n*4+2]=fb;d[n*4+3]=255;
+    stack.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+  }
+  dctx.putImageData(id,0,0);
+  toast("🎨 צבוע!");
+}
+
+function snap(){ hist.push(dctx.getImageData(0,0,W,H)); if(hist.length>20) hist.shift(); }
+function doUndo(){ if(!hist.length){toast("אין מה לבטל");return;} dctx.putImageData(hist.pop(),0,0); }
+function doClear(){
+  snap();
+  dctx.fillStyle="white";
+  dctx.fillRect(0,0,W,H);
+  toast("🗑️ נוקה!");
+}
+function doSave(){
+  const tmp=document.createElement("canvas"); tmp.width=W; tmp.height=H;
+  const tc=tmp.getContext("2d");
+  // draw color layer first, then image on top
+  tc.drawImage(cdraw,0,0);
+  const imgEl=document.getElementById("the-img");
+  tc.drawImage(imgEl,0,0,W,H);
+  const a=document.createElement("a");
+  a.download="ציור_"+PAGES[pg].n+".png";
+  a.href=tmp.toDataURL(); a.click();
+  toast("⭐ נשמר!");
+}
+function toast(msg){
+  const t=document.getElementById("toast"); t.textContent=msg; t.style.display="block";
+  clearTimeout(window._tt); window._tt=setTimeout(()=>t.style.display="none",2200);
+}
+setTool("water"); go(0);
+
+// ===== חותמת =====
+let currentStamp = '🦁';
+function selectStamp(el, emoji){
+  currentStamp = emoji;
+  document.querySelectorAll('.stamp-opt').forEach(b=>b.classList.remove('selected'));
+  el.classList.add('selected');
+  // חזור לקנבס ללחיצה
+}
+function placeStamp(x,y){
+  snap();
+  const stampSize = sz * 2 + 20;
+  dctx.font = stampSize + 'px serif';
+  dctx.textAlign = 'center';
+  dctx.textBaseline = 'middle';
+  dctx.globalAlpha = 1;
+  dctx.globalCompositeOperation = 'source-over';
+  dctx.fillText(currentStamp, x, y);
+}
+</script>
+
+
+
+</body>
+</html>
